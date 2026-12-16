@@ -3,6 +3,7 @@ import { createPost, deletePost, photoUrl, POST_MAX, type Kudos, type NoteGif, t
 import { Avatar, ReportSheet } from './Friends'
 import { GifPicker, GifView } from './Gifs'
 import { Icon } from './Icon'
+import { openProgramPreview, ProgramCardView } from './ProgramShare'
 import { EmojiPicker, ReactionBar, useReactions } from './Reactions'
 import { Sheet } from './Sheet'
 
@@ -181,6 +182,7 @@ export function PostItem({
         {s.body && <span className="post-body">{s.body}</span>}
         {s.photo && <PostPhotoView photo={s.photo} />}
         {s.gif && <GifView gif={s.gif} />}
+        {s.program && <ProgramCardView name={s.program.name} days={s.program.days} exercises={s.program.exercises} onOpen={() => openProgramPreview(s.program!.code)} />}
         <span className="row" style={{ gap: 6, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           {mine ? (
             <>

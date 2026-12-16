@@ -10,7 +10,9 @@ import { AccountStatus, SignInForm } from './Account'
 import { useCustomExercises } from './data'
 import { CreateExercise, ExercisePicker } from './ExercisePicker'
 import { fmtWeight, useMediaQuery } from './hooks'
+import { ExName, ExThumb, pressable } from './ExerciseInfo'
 import { Icon, type IconName } from './Icon'
+import { ShareProgramSheet } from './ProgramShare'
 import { Sheet, Stepper } from './Sheet'
 import { NutritionRoadmap } from './Views'
 import { FriendsPage } from './Friends'
@@ -79,7 +81,7 @@ export function YouView({
     switch (shown) {
       case 'program':
         return program ? (
-          <>{back()}<ProgramPage profile={profile} program={program} onOpenDay={(id) => { setDayId(id); setPage('day') }} notify={notify} /></>
+          <>{back()}<ProgramPage profile={profile} program={program} signedIn={!!session} onOpenDay={(id) => { setDayId(id); setPage('day') }} notify={notify} /></>
         ) : (
           <>
             {back()}
@@ -204,8 +206,9 @@ function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) =
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 
-function ProgramPage({ profile, program, onOpenDay, notify }: { profile: Profile; program: ProgramDef; onOpenDay: (id: string) => void; notify: (m: string) => void }) {
+function ProgramPage({ profile, program, signedIn, onOpenDay, notify }: { profile: Profile; program: ProgramDef; signedIn: boolean; onOpenDay: (id: string) => void; notify: (m: string) => void }) {
   const [changing, setChanging] = useState(false)
+  const [sharing, setSharing] = useState(false)
   const phase = phaseOf(program, profile.current_phase)
   const gated = program.phases.length > 1
   const update = (fn: (p: ProgramDef) => void) => {
@@ -311,10 +314,13 @@ function ProgramPage({ profile, program, onOpenDay, notify }: { profile: Profile
         </>
       )}
 
-      <div className="card" style={{ marginTop: 26 }}>
+      <div className="card list" style={{ marginTop: 26 }}>
+        <button className="cell link" onClick={() => setSharing(true)}><Icon name="share" /> Share program</button>
         <button className="cell link" onClick={() => setChanging(true)}>Change program</button>
       </div>
+      <p className="group-footer">Send it as a link or post it to your Feed. Friends can start it with one tap.</p>
       {changing && <ChangeProgramSheet onClose={() => setChanging(false)} notify={notify} />}
+      {sharing && <ShareProgramSheet program={program} by={profile.display_name || null} signedIn={signedIn} notify={notify} onClose={() => setSharing(false)} />}
     </>
   )
 }
@@ -395,9 +401,10 @@ function DayEditor({ profile, states, program, dayId, onDeleted }: { profile: Pr
       <div className="group-header">Exercises</div>
       <div className="card list">
         {list.map((p, i) => (
-          <button key={`${p.exercise_id}-${i}`} className="ex-row" onClick={() => setEditing(i)}>
+          <div key={`${p.exercise_id}-${i}`} className="ex-row" {...pressable(() => setEditing(i))}>
+            <ExThumb id={p.exercise_id} />
             <div className="grow">
-              <div className="name">{p.name || getExercise(p.exercise_id).name}</div>
+              <div className="name"><ExName id={p.exercise_id}>{p.name || getExercise(p.exercise_id).name}</ExName></div>
               <div className="sub num">
                 {p.sets} × {p.reps_min === p.reps_max ? p.reps_min : `${p.reps_min}–${p.reps_max}`}
                 {p.amrap_last_set ? ', last set max' : ''}
@@ -405,7 +412,7 @@ function DayEditor({ profile, states, program, dayId, onDeleted }: { profile: Pr
               </div>
             </div>
             <Icon name="chevronRight" className="chev" />
-          </button>
+          </div>
         ))}
         <button className="cell link" onClick={() => setAdding(true)}><Icon name="plus" /> Add exercise</button>
       </div>

@@ -43,6 +43,16 @@ export interface SharedSummary {
   body?: string
   gif?: NoteGif | null
   photo?: PostPhoto | null
+  /** A shared program attached to a post. */
+  program?: SharedProgramRef | null
+}
+
+export interface SharedProgramRef {
+  /** The ?program= code (see data/programShare). */
+  code: string
+  name: string
+  days: number
+  exercises: number
 }
 
 export interface PostPhoto {
@@ -504,11 +514,11 @@ export async function compressPhoto(file: File): Promise<{ blob: Blob; w: number
 }
 
 /** Posts a status to friends: text, a GIF and/or a photo. */
-export async function createPost(input: { body: string; gif: NoteGif | null; photo: File | null }): Promise<void> {
+export async function createPost(input: { body: string; gif: NoteGif | null; photo: File | null; program?: SharedProgramRef | null }): Promise<void> {
   const x = await ctx()
   if (!x) throw new Error('Sign in first')
   const body = input.body.trim().slice(0, POST_MAX)
-  if (!body && !input.gif && !input.photo) throw new Error('Write something or add a photo')
+  if (!body && !input.gif && !input.photo && !input.program) throw new Error('Write something or add a photo')
   const id = crypto.randomUUID()
   let photo: PostPhoto | null = null
   if (input.photo) {
@@ -526,7 +536,7 @@ export async function createPost(input: { body: string; gif: NoteGif | null; pho
     title: 'post',
     started_at: new Date().toISOString(),
     duration_seconds: null,
-    summary: { body, gif, photo } satisfies SharedSummary,
+    summary: { body, gif, photo, ...(input.program ? { program: input.program } : {}) } satisfies SharedSummary,
   })
   if (error && photo) await x.c.storage.from('post-photos').remove([photo.path])
   fail(error)

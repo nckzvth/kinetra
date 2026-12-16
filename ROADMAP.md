@@ -1,6 +1,6 @@
 # Kinetra roadmap
 
-Status as of November 2026. Live app: https://nckzvth.github.io/kinetra/
+Status as of December 2026. Live app: https://nckzvth.github.io/kinetra/
 
 ## Done
 
@@ -9,6 +9,8 @@ Status as of November 2026. Live app: https://nckzvth.github.io/kinetra/
 - **Log activity:** distance and pace, round and bell timer, climbing, timed holds, bodyweight reps.
 - **Accounts and sync:** Supabase with email/password and Google sign-in, offline-first on each device.
 - **Hosting:** GitHub Pages, deployed on every push to `main`.
+- **Exercise library:** 887 exercises from open data (free-exercise-db: start and end photos, steps, target muscles, equipment, level), 57 with video from wger. Tap any exercise name or thumbnail (Work, the day editor, workout, results, Progress) for a demo, how-to steps, your history (heaviest set, est. 1-rep max, recent sessions), favourites and alternatives for the same muscles. Pickers search the whole library with muscle and equipment filters, favourites and recents; "Fits my setup" for home or no-equipment users. Swap an exercise mid-workout (alternatives or full search; keeps sets and reps). The Log tab adds treadmill, bike, elliptical, swimming, stretches and drills, with a full search. Saved for offline use after the first load. Rebuild with `npm run library`.
+- **Share programs:** a link (`?program=…`, about 2–3 KB, includes custom exercises; checked on the way in) or a post to your Feed. Friends preview every day and exercise, tap for demos, and start it with one tap. Weights and history are never included.
 
 ## Friends (built)
 
@@ -45,6 +47,13 @@ The database tables and sync are already in place.
 - Recipe builder that splits a batch into servings and counts down the containers left in the fridge.
 - Food search through the USDA database (free API key) and barcode lookup through OpenFoodFacts.
 - Plant-based and custom exclusion filters.
+
+## Exercise library: next
+
+- **Before a public launch:** check the photo licensing. free-exercise-db's data is public domain (Unlicense), but its README warns the photos may not be. Options: get permission, host only our own photos and video, or license a commercial set (ExerciseDB's paid plans include video).
+- More videos: record our own short loops for the most-used lifts, or add wger contributions as they grow.
+- Favourites sync across devices (now kept per device).
+- Program browser: a gallery of community programs, ratings and "used by N friends".
 
 ## Polish and scale
 

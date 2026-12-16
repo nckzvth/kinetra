@@ -6,6 +6,7 @@ import { phaseOf } from '../domain/program'
 import { rulesFor } from '../domain/units'
 import type { ExerciseResult, ExerciseState, Profile, ProgramDef, WorkoutSession } from '../domain/types'
 import { fmtDuration, fmtWeight, useMediaQuery } from './hooks'
+import { ExName } from './ExerciseInfo'
 import { Icon, type IconName } from './Icon'
 import { ActivityDetail } from './Activity'
 
@@ -81,7 +82,7 @@ export function SessionResultView({
             <div key={e.exercise_id} className="result-row">
               <div className="grow">
                 <div style={{ fontWeight: 600 }}>
-                  {e.name} {!e.target_met && <span className="chip warn" style={{ marginLeft: 4 }}>Below min</span>}
+                  <ExName id={e.exercise_id}>{e.name}</ExName> {!e.target_met && <span className="chip warn" style={{ marginLeft: 4 }}>Below min</span>}
                 </div>
                 <div className="reps-inline">{e.reps.join(' · ')} <span className="faint">@ {fmtWeight(e.weight_used_lbs)}</span></div>
               </div>
@@ -279,7 +280,7 @@ export function ProgressView({ profile, states, program, embedded = false }: { p
           return (
             <div key={id} className="result-row">
               <div style={{ width: '40%', minWidth: 0 }}>
-                <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{getExercise(id).name}</div>
+                <div style={{ fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}><ExName id={id} /></div>
                 <div className="tiny muted num">
                   {s ? `Working ${fmtWeight(s.current_working_weight_lbs)} ${unit}` : 'Not started'}
                   {s?.consecutive_failures ? <span style={{ color: 'var(--warn-text)' }}> · missed last time</span> : null}

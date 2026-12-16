@@ -40,7 +40,24 @@ export default defineConfig({
           { src: 'maskable-icon-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
         ],
       },
-      workbox: { globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'], importScripts: ['push-sw.js'] },
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        importScripts: ['push-sw.js'],
+        runtimeCaching: [
+          // The exercise library: available offline after first use, refreshed in the background.
+          {
+            urlPattern: ({ url }) => url.pathname.endsWith('/library/exercises.json'),
+            handler: 'StaleWhileRevalidate',
+            options: { cacheName: 'exercise-library' },
+          },
+          // Exercise photos are pinned to a commit, so they never change.
+          {
+            urlPattern: ({ url }) => url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/free-exercise-db@'),
+            handler: 'CacheFirst',
+            options: { cacheName: 'exercise-photos', expiration: { maxEntries: 600, maxAgeSeconds: 60 * 60 * 24 * 365 }, cacheableResponse: { statuses: [0, 200] } },
+          },
+        ],
+      },
     }),
   ],
   server: { host: true },

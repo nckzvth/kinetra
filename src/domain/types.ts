@@ -37,6 +37,8 @@ export interface ExerciseDef {
   substitutions: string[]
   /** Weights for dumbbell movements are per hand. */
   per_hand?: boolean
+  /** Entry in the open exercise library (photos, video, instructions). */
+  library_id?: string
 }
 
 // ─── Program ────────────────────────────────────────────────────────────────

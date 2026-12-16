@@ -112,6 +112,14 @@ export async function switchProgram(choice: ProgramChoice) {
   await updateProfile({ active_program_id: id, current_phase: 1, phase_gate_progress: 0, next_rotation_index: 0 })
 }
 
+/** Starts a program someone shared: saves it (and its custom exercises) and makes it active from day one. */
+export async function adoptSharedProgram(shared: { program: ProgramDef; exercises: ExerciseDef[] }) {
+  for (const def of shared.exercises) if (!(await db.custom_exercises.get(def.id))) await saveCustomExercise(def)
+  const id = uuid()
+  await saveProgram({ ...structuredClone(shared.program), id })
+  await updateProfile({ active_program_id: id, current_phase: 1, phase_gate_progress: 0, next_rotation_index: 0 })
+}
+
 // ─── Phases ─────────────────────────────────────────────────────────────────
 
 async function phaseProgressForActiveProgram() {
@@ -291,6 +299,39 @@ export async function changeSetCount(key: string, delta: 1 | -1) {
       ex.sets.pop()
       a.log.reps[key].pop()
     }
+  })
+}
+
+/** Replaces an exercise in the running workout with another, keeping its sets, reps and rest. */
+export async function swapExerciseInActive(key: string, exerciseId: string) {
+  const profile = (await db.profile.get('me'))!
+  const states = await loadStates()
+  const ex = getExercise(exerciseId)
+  await patchActive((a) => {
+    const i = a.plan.exercises.findIndex((e) => e.key === key)
+    if (i < 0) return
+    const old = a.plan.exercises[i]
+    const linear = ex.progression_type === 'LINEAR' || ex.progression_type === 'LINEAR_DEADLIFT'
+    const p: PrescribedExercise = {
+      exercise_id: exerciseId,
+      name: ex.name,
+      sets: old.sets.length,
+      reps_min: old.reps_min,
+      reps_max: old.reps_max,
+      amrap_last_set: old.amrap_last_set,
+      rest_sec: old.rest_sec,
+      warmup_enabled: linear && ex.equipment === 'BARBELL' && old.warmups.length > 1,
+      superset_group: old.superset_group ?? undefined,
+    }
+    const planned = { ...planExercise(p, i, profile, states, true), key: `${i}:${exerciseId}:${Date.now().toString(36)}` }
+    a.plan.exercises[i] = planned
+    delete a.log.reps[key]
+    delete a.log.weights[key]
+    delete a.warmups_done[key]
+    a.log.reps[planned.key] = planned.sets.map(() => null)
+    a.log.weights[planned.key] = planned.weight_lbs
+    a.warmups_done[planned.key] = planned.warmups.map(() => false)
+    if (a.focus?.key === key) a.focus = null
   })
 }
 

@@ -21,7 +21,13 @@ import { InstallBanner } from './ui/InstallBanner'
 import { HistoryView, ProgressView, SessionResultView, useToast } from './ui/Views'
 import { ActiveWorkoutView } from './ui/Workout'
 import { YouView } from './ui/You'
+import { ExerciseInfoHost } from './ui/ExerciseInfo'
+import { ProgramLinkHandler } from './ui/ProgramShare'
+import { consumeProgramParam } from './data/programShare'
 import { BrandMark } from './ui/BrandMark'
+
+/** A program link this page was opened with (read once, before anything else touches the URL). */
+const INITIAL_PROGRAM = consumeProgramParam()
 
 type View = 'feed' | 'work' | 'log' | 'progress' | 'you'
 
@@ -330,6 +336,7 @@ export default function App() {
         <div className={`stage-inner${(view === 'work' && (active || summary)) || view === 'log' || view === 'feed' ? ' narrow' : ''}`}>{content}</div>
       </div>
       <TimerDock />
+      <ExerciseInfoHost />
     </main>
   )
 
@@ -349,6 +356,7 @@ export default function App() {
         {authSheet}
         <HandoffApprover session={session} notify={show} />
         <InviteHandler session={session} notify={show} />
+        <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} />
         {toast}
       </div>
     )
@@ -377,6 +385,7 @@ export default function App() {
       {authSheet}
       <HandoffApprover session={session} notify={show} />
       <InviteHandler session={session} notify={show} />
+      <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} />
       {toast}
     </div>
   )

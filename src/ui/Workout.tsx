@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ActiveWorkout } from '../data/db'
-import { addExerciseToActive, changeSetCount, discardWorkout, finishWorkout, patchActive, removeExerciseFromActive } from '../data/repo'
+import { addExerciseToActive, changeSetCount, discardWorkout, finishWorkout, patchActive, removeExerciseFromActive, swapExerciseInActive } from '../data/repo'
 import { getExercise } from '../domain/catalog'
 import { phaseOf } from '../domain/program'
 import type { PlannedExercise, Profile, ProgramDef } from '../domain/types'
@@ -8,6 +8,7 @@ import { rulesFor } from '../domain/units'
 import { calculatePlatesPerSide } from '../engine/plates'
 import { prescriptionLabel } from '../engine/plan'
 import { incrementFor } from '../engine/progression'
+import { ExName, openExerciseInfo } from './ExerciseInfo'
 import { ExercisePicker } from './ExercisePicker'
 import { fmtWeight } from './hooks'
 import { Icon } from './Icon'
@@ -69,6 +70,7 @@ export function ActiveWorkoutView({
   const [weightFor, setWeightFor] = useState<PlannedExercise | null>(null)
   const [menuFor, setMenuFor] = useState<PlannedExercise | null>(null)
   const [adding, setAdding] = useState(false)
+  const [swapping, setSwapping] = useState<PlannedExercise | null>(null)
   const [finishing, setFinishing] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const unit = rulesFor(profile.unit_system).label
@@ -236,10 +238,41 @@ export function ActiveWorkoutView({
           }}
         />
       )}
+      {swapping && (
+        <ExercisePicker
+          title={`Swap ${swapping.name}`}
+          onClose={() => setSwapping(null)}
+          onPick={(id) => {
+            const key = swapping.key
+            setSwapping(null)
+            void swapExerciseInActive(key, id)
+          }}
+        />
+      )}
       {weightFor && <WeightSheet ex={weightFor} active={active} profile={profile} onClose={() => setWeightFor(null)} />}
       {menuFor && (
         <Sheet title={menuFor.name} onClose={() => setMenuFor(null)} right={<button className="btn ghost" onClick={() => setMenuFor(null)}>Done</button>}>
           <div className="card list">
+            <button className="cell" onClick={() => { openExerciseInfo({ exerciseId: menuFor.exercise_id }); setMenuFor(null) }}><Icon name="info" /> How to do it</button>
+            <button
+              className="cell"
+              onClick={() => {
+                const target = menuFor
+                setMenuFor(null)
+                openExerciseInfo(
+                  { exerciseId: target.exercise_id },
+                  {
+                    choose: { label: 'Swap in', run: (id) => void swapExerciseInActive(target.key, id) },
+                    chooseAlternatives: true,
+                    more: { label: 'Search all exercises', run: () => setSwapping(target) },
+                  },
+                )
+              }}
+            >
+              <Icon name="swap" /> Swap exercise
+            </button>
+          </div>
+          <div className="card list" style={{ marginTop: 12 }}>
             <button className="cell" onClick={() => void changeSetCount(menuFor.key, 1)}><Icon name="plus" /> Add a set</button>
             <button className="cell" onClick={() => void changeSetCount(menuFor.key, -1)}><Icon name="minus" /> Remove last set</button>
             {getExercise(menuFor.exercise_id).equipment !== 'BODYWEIGHT' && (
@@ -316,7 +349,7 @@ function ExerciseCard({
     <section className="card ex-card" aria-label={ex.name}>
       <div className="ex-head">
         <div className="grow">
-          <h3 className="ex-name">{label && <span className="faint">{label} · </span>}{ex.name}</h3>
+          <h3 className="ex-name">{label && <span className="faint">{label} · </span>}<ExName id={ex.exercise_id}>{ex.name}</ExName></h3>
           <div className="small muted num" style={{ marginTop: 2 }}>{prescriptionLabel(ex)}</div>
         </div>
         {!bodyweight && (

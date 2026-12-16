@@ -2,6 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { getMeta, setMeta } from '../data/db'
 import { saveActivity } from '../data/repo'
+import { noteRecent } from '../data/favorites'
+import { BUILTIN_LIBRARY_ID, displayName, ensureLibraryExercise, useLibrary, type LibItem } from '../data/library'
 import { EXERCISES, getExercise } from '../domain/catalog'
 import type { ExerciseDef, TrackingArchetype, WallAngle, WorkoutEntry, WorkoutSession } from '../domain/types'
 import {
@@ -21,6 +23,8 @@ import {
   type RoundState,
 } from '../engine/activity'
 import { fmtDuration, fmtWeight } from './hooks'
+import { ExName } from './ExerciseInfo'
+import { ExercisePicker } from './ExercisePicker'
 import { Icon, type IconName } from './Icon'
 import { Sheet } from './Sheet'
 import { chime, playCue, primeAudio, timer, useNow, useWakeLock } from './timer'
@@ -92,16 +96,41 @@ const ARCH: { arch: TrackingArchetype; label: string; icon: IconName; blurb: str
   { arch: 'BODYWEIGHT_REPS', label: 'Bodyweight reps', icon: 'body', blurb: 'Reps with assistance or added load' },
 ]
 
+/** Popular extras from the open library, shown as tiles next to the built-ins. */
+const LIBRARY_PICKS: Partial<Record<TrackingArchetype, string[]>> = {
+  DISTANCE_PACE: ['Running_Treadmill', 'Walking_Treadmill', 'Bicycling', 'Bicycling_Stationary', 'Elliptical_Trainer', 'Stairmaster', 'Swimming_Freestyle'],
+  ROUNDS_INTERVAL: ['Burpees', 'Jumping_Jacks', 'Fan_Bike'],
+  DURATION_HOLD: ['Side_Bridge', 'Childs_Pose', 'Hamstring_Stretch', 'Kneeling_Hip_Flexor', 'Worlds_Greatest_Stretch'],
+  BODYWEIGHT_REPS: ['Pushups', 'Bodyweight_Squat', 'Mountain_Climbers', 'Box_Jump_Multiple_Response', 'Butt_Lift_Bridge', 'Inchworm'],
+}
+
 export function ActivityView({ onSaved }: { onSaved: (id: string) => void }) {
   const draft = useLiveQuery(async () => (await getMeta<Draft | null>(DRAFT_KEY)) ?? null, [])
+  const { lib } = useLibrary()
+  const [browse, setBrowse] = useState<TrackingArchetype | 'ALL' | null>(null)
   if (draft === undefined) return null
   if (draft) return <ActivityLogger key={draft.started_at} initial={draft} onSaved={onSaved} />
+  const start = (id: string) => {
+    primeAudio()
+    void noteRecent(id)
+    void saveDraft(newDraft(getExercise(id)))
+  }
+  const startLib = async (item: LibItem) => {
+    primeAudio()
+    start(await ensureLibraryExercise(item))
+  }
   return (
     <>
       <h1 className="page-title">Log activity</h1>
       <p className="muted" style={{ marginTop: 6 }}>Rest-day conditioning or a finisher after lifting. Activities never affect your lifting gate.</p>
+      <button className="search-cta" onClick={() => setBrowse('ALL')}>
+        <Icon name="search" size={17} />
+        <span>Search activities, stretches, drills</span>
+      </button>
       {ARCH.map((a) => {
         const items = EXERCISES.filter((e) => e.tracking_archetype === a.arch)
+        const builtinLib = new Set(items.map((e) => BUILTIN_LIBRARY_ID[e.id]))
+        const picks = lib ? (LIBRARY_PICKS[a.arch] ?? []).map((id) => lib.byId.get(id)).filter((i): i is LibItem => !!i && !builtinLib.has(i.id)) : []
         return (
           <div key={a.arch}>
             <div className="section-title" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
@@ -110,15 +139,39 @@ export function ActivityView({ onSaved }: { onSaved: (id: string) => void }) {
             </div>
             <div className="tile-grid" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}>
               {items.map((ex) => (
-                <button key={ex.id} className="tile row" style={{ textAlign: 'left' }} onClick={() => { primeAudio(); void saveDraft(newDraft(ex)) }}>
+                <button key={ex.id} className="tile row" style={{ textAlign: 'left' }} onClick={() => start(ex.id)}>
                   <span className="icon" style={{ marginBottom: 0 }}><Icon name={a.icon} /></span>
                   <span style={{ fontWeight: 600 }}>{ex.name}</span>
                 </button>
               ))}
+              {picks.map((item) => (
+                <button key={item.id} className="tile row" style={{ textAlign: 'left' }} onClick={() => void startLib(item)}>
+                  <span className="icon" style={{ marginBottom: 0 }}><Icon name={a.icon} /></span>
+                  <span style={{ fontWeight: 600 }}>{displayName(item.name)}</span>
+                </button>
+              ))}
+              {a.arch !== 'CLIMB_BOULDER' && lib && (
+                <button className="tile row more-tile" style={{ textAlign: 'left' }} onClick={() => setBrowse(a.arch)}>
+                  <span className="icon" style={{ marginBottom: 0 }}><Icon name="plus" /></span>
+                  <span style={{ fontWeight: 600 }}>More</span>
+                </button>
+              )}
             </div>
           </div>
         )
       })}
+      {browse && (
+        <ExercisePicker
+          title={browse === 'ALL' ? 'Log an activity' : ARCH.find((a) => a.arch === browse)!.label}
+          kind="activity"
+          archetype={browse === 'ALL' ? undefined : browse}
+          onClose={() => setBrowse(null)}
+          onPick={(id) => {
+            setBrowse(null)
+            start(id)
+          }}
+        />
+      )}
     </>
   )
 }
@@ -160,7 +213,7 @@ function ActivityLogger({ initial, onSaved }: { initial: Draft; onSaved: (id: st
       <div className="spread" style={{ marginBottom: 12 }}>
         <div>
           <div className="eyebrow">Activity · {ARCH.find((a) => a.arch === ex.tracking_archetype)?.label}</div>
-          <h1 className="page-title" style={{ marginTop: 2 }}>{ex.name}</h1>
+          <h1 className="page-title" style={{ marginTop: 2 }}><ExName id={ex.id}>{ex.name}</ExName></h1>
         </div>
         <button className="btn sm ghost danger" onClick={() => setDiscarding(true)}>Discard</button>
       </div>

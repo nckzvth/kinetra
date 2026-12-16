@@ -8,6 +8,7 @@ import { buildSessionPlan, prescriptionLabel } from '../engine/plan'
 import { incrementFor } from '../engine/progression'
 import { projectSchedule, relativeDayLabel, toISODate } from '../engine/schedule'
 import { fmtWeight } from './hooks'
+import { ExName, ExThumb, pressable } from './ExerciseInfo'
 import { Icon, type IconName } from './Icon'
 import { PlateGraphic } from './PlateGraphic'
 import { Sheet, Stepper } from './Sheet'
@@ -105,9 +106,10 @@ function ProgramToday({
         <>
           <div className="card list">
             {plan.exercises.map((ex) => (
-              <button key={ex.key} className="ex-row" onClick={() => setEditing(ex)}>
+              <div key={ex.key} className="ex-row" {...pressable(() => setEditing(ex))}>
+                <ExThumb id={ex.exercise_id} />
                 <div className="grow">
-                  <div className="name">{ex.name}</div>
+                  <div className="name"><ExName id={ex.exercise_id}>{ex.name}</ExName></div>
                   <div className="sub num">
                     {prescriptionLabel(ex)}
                     {ex.weight_lbs > 0 && ` · ${fmtWeight(ex.weight_lbs)} ${rulesFor(profile.unit_system).label}${ex.per_hand ? ' each' : ''}`}
@@ -117,7 +119,7 @@ function ProgramToday({
                   {ex.sets.slice(0, 5).map((s) => <span key={s.index}>{s.target_reps}{s.is_amrap ? '+' : ''}</span>)}
                   {ex.sets.length > 5 && <span className="more">+{ex.sets.length - 5}</span>}
                 </div>
-              </button>
+              </div>
             ))}
           </div>
           <button className="btn primary lg block" style={{ marginTop: 16 }} disabled={busy} onClick={() => void start(plan.rotation_code)}>
