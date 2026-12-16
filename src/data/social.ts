@@ -626,3 +626,56 @@ export async function loadProfilePage(userId: string): Promise<ProfilePage | nul
     stats: profileStats(activities),
   }
 }
+
+// ─── Programs: friends' shares and the Safari → installed-app inbox ─────────
+
+export interface FriendProgram extends SharedProgramRef {
+  post_id: string
+  by: PublicProfile | null
+  mine: boolean
+  at: string
+}
+
+/** Programs you and your friends have posted, newest first (row-level security limits it to friends). */
+export async function friendPrograms(): Promise<FriendProgram[]> {
+  const x = await ctx()
+  if (!x) return []
+  const { data, error } = await x.c
+    .from('shared_activities')
+    .select('id, user_id, started_at, summary')
+    .eq('kind', 'post')
+    .not('summary->program', 'is', null)
+    .order('started_at', { ascending: false })
+    .limit(40)
+  fail(error)
+  const rows = (data ?? []) as { id: string; user_id: string; started_at: string; summary: SharedSummary }[]
+  const people = await profilesById(x.c, rows.map((r) => r.user_id))
+  const seen = new Set<string>()
+  return rows
+    .filter((r) => r.summary.program && !seen.has(r.summary.program.code) && seen.add(r.summary.program.code))
+    .map((r) => ({ ...r.summary.program!, post_id: r.id, by: people[r.user_id] ?? null, mine: r.user_id === x.me, at: r.started_at }))
+}
+
+/** True when this browser is signed in, so "Send to my Kinetra app" can work. */
+export async function isSignedIn(): Promise<boolean> {
+  return !!(await ctx())
+}
+
+/** From a phone browser: leaves the program for your installed app to pick up. */
+export async function sendProgramToApp(code: string): Promise<void> {
+  const x = await ctx()
+  if (!x) throw new Error('Sign in first')
+  const { error } = await x.c.from('program_inbox').insert({ user_id: x.me, code })
+  fail(error)
+}
+
+/** In the installed app: takes the newest program sent from the browser (last 7 days), clearing the inbox. */
+export async function takeProgramFromInbox(): Promise<string | null> {
+  const x = await ctx()
+  if (!x) return null
+  const { data, error } = await x.c.from('program_inbox').select('id, code, created_at').order('created_at', { ascending: false }).limit(10)
+  if (error || !data?.length) return null
+  await x.c.from('program_inbox').delete().in('id', data.map((r) => r.id))
+  const fresh = data.find((r) => Date.now() - Date.parse(r.created_at) < 7 * 864e5)
+  return fresh?.code ?? null
+}

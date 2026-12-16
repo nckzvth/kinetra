@@ -12,7 +12,7 @@ import { CreateExercise, ExercisePicker } from './ExercisePicker'
 import { fmtWeight, useMediaQuery } from './hooks'
 import { ExName, ExThumb, pressable } from './ExerciseInfo'
 import { Icon, type IconName } from './Icon'
-import { ShareProgramSheet } from './ProgramShare'
+import { ProgramSources, ShareProgramSheet } from './ProgramShare'
 import { Sheet, Stepper } from './Sheet'
 import { NutritionRoadmap } from './Views'
 import { FriendsPage } from './Friends'
@@ -167,7 +167,7 @@ export function YouView({
       ) : (
         detail
       )}
-      {changing && <ChangeProgramSheet onClose={() => setChanging(false)} notify={notify} />}
+      {changing && <ChangeProgramSheet onClose={() => setChanging(false)} notify={notify} signedIn={!!session} />}
     </>
   )
 }
@@ -319,7 +319,7 @@ function ProgramPage({ profile, program, signedIn, onOpenDay, notify }: { profil
         <button className="cell link" onClick={() => setChanging(true)}>Change program</button>
       </div>
       <p className="group-footer">Send it as a link or post it to your Feed. Friends can start it with one tap.</p>
-      {changing && <ChangeProgramSheet onClose={() => setChanging(false)} notify={notify} />}
+      {changing && <ChangeProgramSheet onClose={() => setChanging(false)} notify={notify} signedIn={signedIn} />}
       {sharing && <ShareProgramSheet program={program} by={profile.display_name || null} signedIn={signedIn} notify={notify} onClose={() => setSharing(false)} />}
     </>
   )
@@ -333,7 +333,7 @@ const CHOICES: { choice: ProgramChoice; title: string; sub: string }[] = [
   { choice: { kind: 'track' }, title: 'Just track', sub: 'No plan' },
 ]
 
-function ChangeProgramSheet({ onClose, notify }: { onClose: () => void; notify: (m: string) => void }) {
+function ChangeProgramSheet({ onClose, notify, signedIn }: { onClose: () => void; notify: (m: string) => void; signedIn: boolean }) {
   return (
     <Sheet title="Change program" onClose={onClose} right={<button className="btn ghost" onClick={onClose}>Cancel</button>}>
       <div className="card list">
@@ -356,6 +356,7 @@ function ChangeProgramSheet({ onClose, notify }: { onClose: () => void; notify: 
         ))}
       </div>
       <p className="group-footer">Your history and working weights stay. The new program starts from its first day.</p>
+      <ProgramSources signedIn={signedIn} onOpen={onClose} />
     </Sheet>
   )
 }

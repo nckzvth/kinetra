@@ -116,6 +116,29 @@ export function useLibrary(): { lib: Library | null; error: boolean } {
   return { lib, error }
 }
 
+/**
+ * Gets the library and this program's demo photos into the offline cache in the background,
+ * so the installed app can show them at the gym without signal.
+ */
+export function warmLibrary(exerciseIds: string[]) {
+  const run = async () => {
+    const lib = await loadLibrary().catch(() => null)
+    if (!lib || !navigator.onLine) return
+    for (const id of exerciseIds) {
+      const item = libraryItemFor(lib, id)
+      if (!item) continue
+      for (let n = 0; n < item.images; n++) {
+        const img = new Image()
+        img.crossOrigin = 'anonymous'
+        img.src = imageUrl(lib, item, n)
+      }
+    }
+  }
+  const idle = (window as { requestIdleCallback?: (cb: () => void) => void }).requestIdleCallback
+  if (idle) idle(() => void run())
+  else setTimeout(() => void run(), 2000)
+}
+
 export const imageUrl = (lib: Pick<Library, 'image_base'>, item: LibItem, n = 0) => `${lib.image_base}${item.id}/${n}.jpg`
 
 /** The library entry that demonstrates an app exercise, if there is one. */

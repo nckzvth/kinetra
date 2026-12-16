@@ -22,6 +22,8 @@ import { HistoryView, ProgressView, SessionResultView, useToast } from './ui/Vie
 import { ActiveWorkoutView } from './ui/Workout'
 import { YouView } from './ui/You'
 import { ExerciseInfoHost } from './ui/ExerciseInfo'
+import { migrateFavorites } from './data/favorites'
+import { warmLibrary } from './data/library'
 import { ProgramLinkHandler } from './ui/ProgramShare'
 import { consumeProgramParam } from './data/programShare'
 import { BrandMark } from './ui/BrandMark'
@@ -142,6 +144,7 @@ export default function App() {
   useEffect(() => {
     void ensureSeeded()
       .then(() => repairPhaseProgress().catch(() => false))
+      .then(() => migrateFavorites().catch(() => {}))
       .then(() => setReady(true))
   }, [])
 
@@ -150,6 +153,12 @@ export default function App() {
   const active = useActive()
   const sessions = useCompletedSessions()
   const program = useProgram(profile?.active_program_id)
+  const programKey = program ? `${program.id}:${program.phases.length}` : ''
+  useEffect(() => {
+    if (!program) return
+    warmLibrary([...new Set(program.phases.flatMap((ph) => Object.values(ph.workouts).flat().map((e) => e.exercise_id)))])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [programKey])
   const custom = useCustomExercises()
   useEffect(() => {
     if (custom) registerCustomExercises(custom.map((c) => c.definition))
@@ -193,6 +202,7 @@ export default function App() {
         {authSheet}
         <HandoffApprover session={session} notify={show} />
         <InviteHandler session={session} notify={show} />
+        <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} signedIn={!!session} canAdopt={false} />
         {toast}
       </>
     )
@@ -356,7 +366,7 @@ export default function App() {
         {authSheet}
         <HandoffApprover session={session} notify={show} />
         <InviteHandler session={session} notify={show} />
-        <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} />
+        <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} signedIn={!!session} />
         {toast}
       </div>
     )
@@ -385,7 +395,7 @@ export default function App() {
       {authSheet}
       <HandoffApprover session={session} notify={show} />
       <InviteHandler session={session} notify={show} />
-      <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} />
+      <ProgramLinkHandler notify={show} initial={INITIAL_PROGRAM} signedIn={!!session} />
       {toast}
     </div>
   )

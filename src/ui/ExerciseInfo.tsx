@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { db } from '../data/db'
 import { toggleFavorite, useFavorites } from '../data/favorites'
 import {
@@ -77,26 +77,18 @@ export function ExName({ id, children, className, style }: { id: string; childre
 
 // ─── Demo ───────────────────────────────────────────────────────────────────
 
-/** Video when there is one; otherwise the start and end photos, alternating like a GIF. */
+/**
+ * Video when there is one and we're online; otherwise the start and end photos, alternating like a GIF.
+ * iOS (especially the installed app) only autoplays video that is muted as an attribute, and
+ * Low Power Mode blocks autoplay entirely, so a tap-to-play button covers that case.
+ */
 export function Demo({ lib, item, compact }: { lib: Library; item: LibItem; compact?: boolean }) {
   const [videoFailed, setVideoFailed] = useState(false)
   const [paused, setPaused] = useState(false)
-  if (item.video && !videoFailed && !compact) {
-    return (
-      <div className="demo">
-        <video
-          src={item.video.url}
-          poster={item.images ? imageUrl(lib, item, 0) : undefined}
-          autoPlay
-          muted
-          loop
-          playsInline
-          preload="metadata"
-          onError={() => setVideoFailed(true)}
-          aria-label={`${item.name} demonstration video`}
-        />
-      </div>
-    )
+  const online = useOnline()
+  const fail = useCallback(() => setVideoFailed(true), [])
+  if (item.video && !videoFailed && !compact && online) {
+    return <DemoVideo lib={lib} item={item} onFail={fail} />
   }
   if (!item.images) {
     return (
@@ -108,16 +100,73 @@ export function Demo({ lib, item, compact }: { lib: Library; item: LibItem; comp
   }
   return (
     <button type="button" className={`demo${compact ? ' compact' : ''}${paused ? ' paused' : ''}`} onClick={() => setPaused((p) => !p)} aria-label={paused ? 'Play demonstration' : 'Pause demonstration'} disabled={compact}>
-      <img src={imageUrl(lib, item, 0)} alt={`${item.name}, start position`} loading="lazy" decoding="async" />
-      {item.images > 1 && <img className="b" src={imageUrl(lib, item, 1)} alt={`${item.name}, end position`} loading="lazy" decoding="async" />}
+      <img src={imageUrl(lib, item, 0)} crossOrigin="anonymous" alt={`${item.name}, start position`} decoding="async" />
+      {item.images > 1 && <img className="b" src={imageUrl(lib, item, 1)} crossOrigin="anonymous" alt={`${item.name}, end position`} decoding="async" />}
       {paused && !compact && <span className="demo-play"><Icon name="play" size={22} /></span>}
     </button>
   )
 }
 
+function DemoVideo({ lib, item, onFail }: { lib: Library; item: LibItem; onFail: () => void }) {
+  const ref = useRef<HTMLVideoElement>(null)
+  const [blocked, setBlocked] = useState(false)
+  const [loading, setLoading] = useState(true)
+  useEffect(() => {
+    const v = ref.current
+    if (!v) return
+    // React sets `muted` only as a property; iOS checks the attribute before allowing autoplay.
+    v.muted = true
+    v.defaultMuted = true
+    v.setAttribute('muted', '')
+    v.setAttribute('playsinline', '')
+    v.setAttribute('webkit-playsinline', '')
+    v.play().then(() => setBlocked(false), () => setBlocked(true))
+    // If the video never starts (slow connection), fall back to photos.
+    const t = window.setTimeout(() => { if (v.readyState < 2) onFail() }, 12000)
+    return () => window.clearTimeout(t)
+  }, [onFail])
+  const play = () => {
+    const v = ref.current
+    if (!v) return
+    if (v.paused) v.play().then(() => setBlocked(false), () => setBlocked(true))
+    else v.pause()
+  }
+  return (
+    <button type="button" className="demo" onClick={play} aria-label={`${item.name} demonstration video. Tap to play or pause`}>
+      <video
+        ref={ref}
+        src={item.video!.url}
+        poster={item.images ? imageUrl(lib, item, 0) : undefined}
+        autoPlay
+        muted
+        loop
+        playsInline
+        preload="auto"
+        disablePictureInPicture
+        onPlaying={() => { setLoading(false); setBlocked(false) }}
+        onPause={() => setBlocked(true)}
+        onError={onFail}
+      />
+      {blocked ? <span className="demo-play"><Icon name="play" size={22} /></span> : loading ? <span className="demo-play"><span className="spinner" /></span> : null}
+    </button>
+  )
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const on = () => setOnline(true)
+    const off = () => setOnline(false)
+    window.addEventListener('online', on)
+    window.addEventListener('offline', off)
+    return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  return online
+}
+
 export function Thumb({ lib, item }: { lib: Library | null; item: LibItem | null }) {
   if (!lib || !item?.images) return <span className="ex-thumb empty"><Icon name="dumbbell" size={16} /></span>
-  return <img className="ex-thumb" src={imageUrl(lib, item, 0)} alt="" loading="lazy" decoding="async" />
+  return <img className="ex-thumb" src={imageUrl(lib, item, 0)} crossOrigin="anonymous" alt="" loading="lazy" decoding="async" />
 }
 
 // ─── Sheet ──────────────────────────────────────────────────────────────────

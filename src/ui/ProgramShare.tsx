@@ -1,12 +1,14 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { clearPendingProgram, decodeProgram, encodeProgram, exerciseIdsIn, programLink, type SharedProgram } from '../data/programShare'
 import { adoptSharedProgram } from '../data/repo'
-import { createPost, POST_MAX, type SharedProgramRef } from '../data/social'
+import { createPost, friendPrograms, isSignedIn, POST_MAX, sendProgramToApp, takeProgramFromInbox, type FriendProgram, type SharedProgramRef } from '../data/social'
 import { getExercise } from '../domain/catalog'
 import type { ExerciseDef, ProgramDef } from '../domain/types'
 import { openExerciseInfo, Thumb } from './ExerciseInfo'
 import { useLibrary, libraryItemFor } from '../data/library'
+import { BrandMark } from './BrandMark'
 import { Icon } from './Icon'
+import { isStandalone } from './install'
 import { Sheet } from './Sheet'
 
 const countExercises = (p: ProgramDef) => exerciseIdsIn(p).length
@@ -111,8 +113,27 @@ export function openProgramPreview(code: string) {
   listeners.forEach((l) => l())
 }
 
-/** Shows a shared program from a link (?program=) or a Feed post. Mount once, after onboarding. */
-export function ProgramLinkHandler({ notify, initial }: { notify: (m: string) => void; initial: string | null }) {
+/** Pulls a program code out of whatever was pasted: a full link, or just the code. */
+export function parseProgramInput(text: string): string | null {
+  const t = text.trim()
+  if (!t) return null
+  try {
+    const code = new URL(t).searchParams.get('program')
+    if (code && /^[A-Za-z0-9_-]+$/.test(code)) return code
+  } catch {
+    /* not a URL */
+  }
+  const m = t.match(/[?&]program=([A-Za-z0-9_-]+)/)
+  if (m) return m[1]
+  return /^[A-Za-z0-9_-]{40,}$/.test(t) ? t : null
+}
+
+/**
+ * Shows a shared program from a link (?program=), a Feed post, a paste, or the browser → app inbox.
+ * Mount once. Before onboarding, `canAdopt` is false: the preview still shows (and can be sent to
+ * the installed app), and it opens again once setup is done.
+ */
+export function ProgramLinkHandler({ notify, initial, signedIn, canAdopt = true }: { notify: (m: string) => void; initial: string | null; signedIn: boolean; canAdopt?: boolean }) {
   const code = useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
     () => pending,
@@ -120,16 +141,84 @@ export function ProgramLinkHandler({ notify, initial }: { notify: (m: string) =>
   useEffect(() => {
     if (initial) openProgramPreview(initial)
   }, [initial])
+  // The installed app checks for programs sent from the browser whenever it comes to the front.
+  useEffect(() => {
+    if (!signedIn || !isStandalone() || !canAdopt) return
+    let busy = false
+    const check = () => {
+      if (busy || document.visibilityState !== 'visible') return
+      busy = true
+      void takeProgramFromInbox()
+        .then((c) => c && openProgramPreview(c))
+        .finally(() => { busy = false })
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [signedIn, canAdopt])
   if (!code) return null
   const close = () => {
-    clearPendingProgram()
+    if (canAdopt) clearPendingProgram()
     pending = null
     listeners.forEach((l) => l())
   }
-  return <ProgramPreviewSheet key={code} code={code} notify={notify} onClose={close} />
+  return <ProgramPreviewSheet key={code} code={code} notify={notify} onClose={close} canAdopt={canAdopt} />
 }
 
-function ProgramPreviewSheet({ code, notify, onClose }: { code: string; notify: (m: string) => void; onClose: () => void }) {
+/** On a phone's browser (not the installed app), where a tapped link lands on iPhone. */
+const inPhoneBrowser = () => !isStandalone() && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent)
+
+function OpenInApp({ code }: { code: string }) {
+  const [signedIn, setSignedIn] = useState<boolean | null>(null)
+  const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'copied' | 'error'>('idle')
+  useEffect(() => {
+    void isSignedIn().then(setSignedIn)
+  }, [])
+  const send = async () => {
+    setState('sending')
+    try {
+      await sendProgramToApp(code)
+      setState('sent')
+    } catch {
+      setState('error')
+    }
+  }
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(programLink(code))
+      setState('copied')
+    } catch {
+      setState('error')
+    }
+  }
+  return (
+    <div className="card card-pad open-in-app">
+      <div className="row" style={{ gap: 10, alignItems: 'flex-start' }}>
+        <BrandMark size={34} />
+        <div className="grow">
+          <p style={{ fontWeight: 600 }}>Use the Kinetra app on your Home Screen?</p>
+          {state === 'sent' ? (
+            <p className="small" style={{ marginTop: 4 }}><b>Sent.</b> Open Kinetra from your Home Screen and the program will be waiting.</p>
+          ) : state === 'copied' ? (
+            <p className="small" style={{ marginTop: 4 }}><b>Link copied.</b> Open Kinetra, go to You → Program → Change program, and tap <b>Paste a program link</b>.</p>
+          ) : (
+            <p className="small muted" style={{ marginTop: 4 }}>
+              {signedIn ? 'Links open in your browser. Send it to the app instead, where your workouts are.' : 'Links open in your browser. Copy it, then paste it in the app.'}
+            </p>
+          )}
+          {state === 'error' && <p className="small" style={{ marginTop: 4, color: 'var(--danger)' }}>That didn’t work. Check your connection and try again.</p>}
+        </div>
+      </div>
+      {state !== 'sent' && state !== 'copied' && (
+        <button className="btn primary block" style={{ marginTop: 12 }} disabled={signedIn === null || state === 'sending'} onClick={() => void (signedIn ? send() : copy())}>
+          {state === 'sending' ? 'Sending…' : signedIn ? 'Send to my Kinetra app' : 'Copy link for the app'}
+        </button>
+      )}
+    </div>
+  )
+}
+
+function ProgramPreviewSheet({ code, notify, onClose, canAdopt }: { code: string; notify: (m: string) => void; onClose: () => void; canAdopt: boolean }) {
   const [shared, setShared] = useState<SharedProgram | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
@@ -154,6 +243,7 @@ function ProgramPreviewSheet({ code, notify, onClose }: { code: string; notify: 
     )
 
   const { program } = shared
+  const phoneBrowser = inPhoneBrowser()
   const defs = new Map(shared.exercises.map((d) => [d.id, d]))
   const exName = (id: string) => defs.get(id)?.name ?? getExercise(id).name
   const phase = program.phases[0]
@@ -181,7 +271,8 @@ function ProgramPreviewSheet({ code, notify, onClose }: { code: string; notify: 
 
   return (
     <Sheet title="Shared program" onClose={onClose} right={<button className="btn ghost" onClick={onClose}>Close</button>}>
-      <h2 className="program-title">{program.name}</h2>
+      {phoneBrowser && <OpenInApp code={code} />}
+      <h2 className="program-title" style={phoneBrowser ? { marginTop: 18 } : undefined}>{program.name}</h2>
       {shared.by && <p className="small muted" style={{ marginTop: 2 }}>Shared by {shared.by}</p>}
       {program.tagline && <p className="muted" style={{ marginTop: 8 }}>{program.tagline}</p>}
       <div className="row wrap" style={{ gap: 6, marginTop: 12 }}>
@@ -215,7 +306,9 @@ function ProgramPreviewSheet({ code, notify, onClose }: { code: string; notify: 
       })}
       {program.phases.length > 1 && <p className="group-footer">Showing {phase.name}. Later phases unlock as you train.</p>}
 
-      {confirming ? (
+      {!canAdopt ? (
+        <p className="group-footer" style={{ marginTop: 20 }}>To use it in this browser instead, finish setting up Kinetra here. The program will open again when you’re done.</p>
+      ) : confirming ? (
         <div className="card card-pad" style={{ marginTop: 20 }}>
           <p style={{ fontWeight: 600 }}>Switch to {program.name}?</p>
           <p className="small muted" style={{ marginTop: 4 }}>It becomes your active program from day one. Your workout history and weights stay as they are.</p>
@@ -225,8 +318,90 @@ function ProgramPreviewSheet({ code, notify, onClose }: { code: string; notify: 
           </div>
         </div>
       ) : (
-        <button className="btn primary lg block" style={{ marginTop: 20 }} onClick={() => setConfirming(true)}>Use this program</button>
+        <button className={`btn ${phoneBrowser ? '' : 'primary '}lg block`} style={{ marginTop: 20, ...(phoneBrowser ? { background: 'var(--surface)' } : {}) }} onClick={() => setConfirming(true)}>
+          {phoneBrowser ? 'Use it in this browser' : 'Use this program'}
+        </button>
       )}
     </Sheet>
+  )
+}
+
+// ─── More programs (Change program sheet) ───────────────────────────────────
+
+/** Paste a shared link, plus programs you and your friends have posted. */
+export function ProgramSources({ signedIn, onOpen }: { signedIn: boolean; onOpen: () => void }) {
+  const [friends, setFriends] = useState<FriendProgram[] | null>(null)
+  const [pasting, setPasting] = useState(false)
+  const [text, setText] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  useEffect(() => {
+    if (signedIn) void friendPrograms().then(setFriends, () => setFriends([]))
+  }, [signedIn])
+  const open = (code: string) => {
+    onOpen()
+    openProgramPreview(code)
+  }
+  const paste = async () => {
+    // Reading the clipboard shows iOS's own "Paste" button; if that's refused, type or paste by hand.
+    try {
+      const clip = await navigator.clipboard.readText()
+      const code = parseProgramInput(clip)
+      if (code) return open(code)
+    } catch {
+      /* fall through */
+    }
+    setPasting(true)
+  }
+  const submit = () => {
+    const code = parseProgramInput(text)
+    if (code) open(code)
+    else setError('That doesn’t look like a Kinetra program link.')
+  }
+  return (
+    <>
+      <div className="group-header">Shared programs</div>
+      <div className="card list">
+        <button className="cell" onClick={() => void paste()}>
+          <Icon name="link" />
+          <span className="grow">
+            <span style={{ display: 'block' }}>Paste a program link</span>
+            <span className="tiny muted">From a message, email or note</span>
+          </span>
+        </button>
+        {friends?.map((f) => (
+          <button key={f.post_id} className="cell" onClick={() => open(f.code)}>
+            <span className="program-card-icon" style={{ width: 32, height: 32, borderRadius: 9 }}><Icon name="calendar" size={16} /></span>
+            <span className="grow">
+              <span style={{ display: 'block' }}>{f.name}</span>
+              <span className="tiny muted">{f.mine ? 'You' : f.by?.display_name || (f.by ? `@${f.by.username}` : 'A friend')} · {f.days} {f.days === 1 ? 'day' : 'days'} · {f.exercises} exercises</span>
+            </span>
+            <Icon name="chevronRight" className="chev" />
+          </button>
+        ))}
+      </div>
+      {signedIn && friends && friends.length === 0 && <p className="group-footer">Programs your friends post to the Feed show up here.</p>}
+      {pasting && (
+        <Sheet
+          title="Paste a program link"
+          onClose={() => setPasting(false)}
+          left={<button className="btn ghost" onClick={() => setPasting(false)}>Cancel</button>}
+          right={<button className="btn ghost" style={{ fontWeight: 600 }} disabled={!text.trim()} onClick={submit}>Open</button>}
+        >
+          <textarea
+            className="input"
+            rows={4}
+            placeholder="Paste the link here"
+            value={text}
+            onChange={(e) => { setText(e.target.value); setError(null) }}
+            style={{ resize: 'none', padding: 12, height: 'auto', fontSize: 16 }}
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+          />
+          {error && <p className="small" style={{ margin: '8px 4px 0', color: 'var(--danger)' }}>{error}</p>}
+          <p className="group-footer">Touch and hold in the box, then tap Paste.</p>
+        </Sheet>
+      )}
+    </>
   )
 }

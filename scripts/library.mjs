@@ -1,8 +1,7 @@
 // Builds public/library/exercises.json from open data. Run: npm run library
 //
 // - Exercises and photos: free-exercise-db (The Unlicense), pinned to a commit.
-//   Photos are served from jsDelivr at that commit. Note: the dataset's README asks users to
-//   check the photos' copyright before commercial use; review before a public launch.
+//   Photos are served from jsDelivr at that commit and credited in the app.
 // - Videos: wger.de (CC BY-SA, credited per video), matched to exercises by hand below.
 import { mkdirSync, writeFileSync } from 'node:fs'
 

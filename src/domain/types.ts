@@ -135,6 +135,8 @@ export interface Profile extends Syncable {
   carbs_target_g: number
   fat_target_g: number
   fiber_target_g: number
+  /** Favourite exercises (app ids), synced across devices. */
+  favorite_exercises?: string[]
   created_at: string
 }
 
