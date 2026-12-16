@@ -1,15 +1,27 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { execSync } from 'node:child_process'
 import { VitePWA } from 'vite-plugin-pwa'
 
 const base = process.env.BASE_PATH ?? '/'
+const sha = (() => {
+  try {
+    return execSync('git rev-parse --short HEAD').toString().trim()
+  } catch {
+    return 'dev'
+  }
+})()
+const version = `${new Date().toISOString().slice(0, 10)} (${sha})`
 
 export default defineConfig({
   base,
+  define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Registered from src/ui/updates.ts, which also checks for updates whenever the app is reopened.
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         name: 'Kinetra',
