@@ -22,6 +22,7 @@ import { HistoryView, ProgressView, SessionResultView, useToast } from './ui/Vie
 import { ActiveWorkoutView } from './ui/Workout'
 import { YouView } from './ui/You'
 import { ExerciseInfoHost } from './ui/ExerciseInfo'
+import { UpdateNotice } from './ui/UpdateNotice'
 import { migrateFavorites } from './data/favorites'
 import { warmLibrary } from './data/library'
 import { ProgramLinkHandler } from './ui/ProgramShare'
@@ -347,6 +348,7 @@ export default function App() {
       </div>
       <TimerDock />
       <ExerciseInfoHost />
+      <UpdateNotice />
     </main>
   )
 

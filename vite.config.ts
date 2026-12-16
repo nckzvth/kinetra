@@ -11,13 +11,20 @@ const sha = (() => {
     return 'dev'
   }
 })()
-const version = `${new Date().toISOString().slice(0, 10)} (${sha})`
+const version = process.env.KINETRA_VERSION ?? `${new Date().toISOString().slice(0, 10)} (${sha})`
 
 export default defineConfig({
   base,
   define: { __APP_VERSION__: JSON.stringify(version) },
   plugins: [
     react(),
+    // Tells the installed app which version is live (see src/ui/updates.ts).
+    {
+      name: 'kinetra-version',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ version }) })
+      },
+    },
     VitePWA({
       registerType: 'autoUpdate',
       // Registered from src/ui/updates.ts, which also checks for updates whenever the app is reopened.
@@ -41,6 +48,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        // A new version takes over as soon as it has downloaded, instead of waiting for every
+        // copy of the app to close (which on iPhone may never happen).
+        skipWaiting: true,
+        clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         importScripts: ['push-sw.js'],
         runtimeCaching: [

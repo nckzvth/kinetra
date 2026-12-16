@@ -8,7 +8,7 @@ import { rulesFor } from '../domain/units'
 import { calculatePlatesPerSide } from '../engine/plates'
 import { prescriptionLabel } from '../engine/plan'
 import { incrementFor } from '../engine/progression'
-import { ExName, openExerciseInfo } from './ExerciseInfo'
+import { ExName, ExThumb, openExerciseInfo } from './ExerciseInfo'
 import { ExercisePicker } from './ExercisePicker'
 import { fmtWeight } from './hooks'
 import { Icon } from './Icon'
@@ -348,6 +348,7 @@ function ExerciseCard({
   return (
     <section className="card ex-card" aria-label={ex.name}>
       <div className="ex-head">
+        <ExThumb id={ex.exercise_id} />
         <div className="grow">
           <h3 className="ex-name">{label && <span className="faint">{label} · </span>}<ExName id={ex.exercise_id}>{ex.name}</ExName></h3>
           <div className="small muted num" style={{ marginTop: 2 }}>{prescriptionLabel(ex)}</div>

@@ -704,3 +704,18 @@ button.program-card:active { opacity: .8; }
 .program-title { font-size: 26px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .open-in-app { background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
 .open-in-app b { font-weight: 600; }
+
+/* ─── Updates ──────────────────────────────────────────────────────────── */
+.update-pill {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; z-index: 80;
+  background: var(--surface-2); color: var(--text); padding: 8px 14px; border-radius: 999px;
+  font-size: 14px; font-weight: 500; box-shadow: var(--shadow-lg); animation: rise 0.2s;
+}
+.update-pill .spinner { width: 14px; height: 14px; border-width: 2px; }
+.link-btn { all: unset; cursor: pointer; color: var(--tint); }
+.link-btn:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; border-radius: 4px; }
+
+/* Exercise photo at the start of each workout card: tap for the demo. */
+.ex-head .thumb-btn { margin-top: 1px; }
+.ex-head .ex-thumb { width: 48px; height: 48px; }

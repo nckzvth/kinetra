@@ -12,6 +12,7 @@ import { CreateExercise, ExercisePicker } from './ExercisePicker'
 import { fmtWeight, useMediaQuery } from './hooks'
 import { ExName, ExThumb, pressable } from './ExerciseInfo'
 import { Icon, type IconName } from './Icon'
+import { VersionFooter } from './UpdateNotice'
 import { ProgramSources, ShareProgramSheet } from './ProgramShare'
 import { Sheet, Stepper } from './Sheet'
 import { NutritionRoadmap } from './Views'
@@ -151,7 +152,7 @@ export function YouView({
         <NavCell icon="database" color="#636366" label="Backup and reset" current={wide && cur('data')} onClick={() => setPage('data')} />
         <NavCell icon="arrowDown" color="#2F6BFF" label="Add to Home Screen" value={isStandalone() ? 'Installed' : undefined} current={wide && cur('install')} onClick={() => setPage('install')} />
       </div>
-      <p className="group-footer" style={{ textAlign: 'center' }}>Kinetra · version {__APP_VERSION__}</p>
+      <VersionFooter />
     </>
   )
 
