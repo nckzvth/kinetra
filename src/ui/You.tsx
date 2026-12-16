@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
-import { changeUnits, exportAll, importAll, resetAll, saveProgram, setWorkingWeight, switchProgram, updateProfile, type ProgramChoice } from '../data/repo'
+import { changeUnits, exportAll, importAll, resetAll, saveProgram, setPhase, setWorkingWeight, switchProgram, updateProfile, type ProgramChoice } from '../data/repo'
 import { defaultStart, getExercise } from '../domain/catalog'
 import { phaseOf } from '../domain/program'
 import type { EquipmentPreset, ExerciseState, PrescribedExercise, Profile, ProgramDef } from '../domain/types'
@@ -233,7 +233,7 @@ function ProgramPage({ profile, program, onOpenDay, notify }: { profile: Profile
               <button
                 key={p.phase}
                 className="cell"
-                onClick={() => p.phase !== profile.current_phase && void updateProfile({ current_phase: p.phase, phase_gate_progress: 0 })}
+                onClick={() => p.phase !== profile.current_phase && void setPhase(p.phase).then(() => notify(`Switched to ${p.name.replace(/^Phase \d+: /, '')}`))}
               >
                 <span className="grow">
                   <span style={{ display: 'block' }}>{p.name}</span>
@@ -243,7 +243,7 @@ function ProgramPage({ profile, program, onOpenDay, notify }: { profile: Profile
               </button>
             ))}
           </div>
-          <p className="group-footer">You move up automatically. Tap a phase to jump there yourself — your progress in the current phase resets.</p>
+          <p className="group-footer">You move up automatically. Tap a phase to jump there yourself. Each phase keeps its progress, so you can switch back anytime.</p>
         </>
       )}
 

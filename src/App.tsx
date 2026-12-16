@@ -1,6 +1,6 @@
 import type { Session } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ensureSeeded } from './data/repo'
+import { ensureSeeded, repairPhaseProgress } from './data/repo'
 import { consumeAuthError, describeAuthError, enabledProviders, getClient, isSyncConfigured, signInWithProvider, syncNow } from './data/sync'
 import { Sheet } from './ui/Sheet'
 import { HandoffApprover } from './ui/BrowserSignIn'
@@ -43,6 +43,8 @@ function useSync(notify: (m: string) => void) {
       setSyncing(true)
       try {
         const r = await syncNow()
+        // Workouts pulled from the cloud may hold progress this device lost; put it back.
+        if (await repairPhaseProgress().catch(() => false)) await syncNow().catch(() => {})
         if (!quiet) notify(r.pushed || r.pulled ? 'Synced' : 'Up to date')
       } catch (e) {
         if (!quiet) notify(e instanceof Error ? e.message : "Couldn't sync")
@@ -132,7 +134,9 @@ export default function App() {
     ) : null
 
   useEffect(() => {
-    void ensureSeeded().then(() => setReady(true))
+    void ensureSeeded()
+      .then(() => repairPhaseProgress().catch(() => false))
+      .then(() => setReady(true))
   }, [])
 
   const profile = useProfile()

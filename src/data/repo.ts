@@ -16,6 +16,7 @@ import type {
 import { convertWeight, platesFor, rulesFor } from '../domain/units'
 import { epley } from '../engine/e1rm'
 import { buildSessionPlan, emptyPlan, planExercise } from '../engine/plan'
+import { phaseProgressFromHistory } from '../engine/phases'
 import { evaluateSession } from '../engine/progression'
 import { toISODate } from '../engine/schedule'
 import { db, migrateLegacyDb, type ActiveWorkout } from './db'
@@ -109,6 +110,42 @@ export async function switchProgram(choice: ProgramChoice) {
     await saveProgram(instantiateProgram(template, id))
   }
   await updateProfile({ active_program_id: id, current_phase: 1, phase_gate_progress: 0, next_rotation_index: 0 })
+}
+
+// ─── Phases ─────────────────────────────────────────────────────────────────
+
+async function phaseProgressForActiveProgram() {
+  const profile = await db.profile.get('me')
+  if (!profile?.active_program_id) return null
+  const rec = await db.programs.get(profile.active_program_id)
+  if (!rec) return null
+  const sessions = await db.sessions.toArray()
+  return { profile, program: rec.definition, progress: phaseProgressFromHistory(sessions, rec.definition, rec.created_at) }
+}
+
+/** Jumps to a phase by hand. Each phase keeps its own progress, so jumping back restores it. */
+export async function setPhase(phase: Profile['current_phase']) {
+  const x = await phaseProgressForActiveProgram()
+  if (!x || x.profile.current_phase === phase) return
+  const def = x.program.phases.find((p) => p.phase === phase)
+  const restored = x.progress[phase] ?? 0
+  const cap = def?.gate_required ? def.gate_required - 1 : restored
+  await updateProfile({ current_phase: phase, phase_gate_progress: Math.min(restored, cap) })
+}
+
+/**
+ * Puts back gate progress lost when an earlier version reset it on a manual phase change.
+ * Only ever raises the count, and only to what the workout history shows.
+ */
+export async function repairPhaseProgress(): Promise<boolean> {
+  const x = await phaseProgressForActiveProgram()
+  if (!x) return false
+  const def = x.program.phases.find((p) => p.phase === x.profile.current_phase)
+  if (!def?.gate_required) return false
+  const fromHistory = Math.min(x.progress[x.profile.current_phase] ?? 0, def.gate_required - 1)
+  if (fromHistory <= x.profile.phase_gate_progress) return false
+  await updateProfile({ phase_gate_progress: fromHistory })
+  return true
 }
 
 // ─── Exercises ──────────────────────────────────────────────────────────────
